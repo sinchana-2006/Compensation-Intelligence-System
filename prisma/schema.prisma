@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id                  String              @id @default(cuid())
+  canonicalName       String              @unique
+  website             String?
+  aliases             CompanyAlias[]
+  levels              Level[]
+  compensationEntries CompensationEntry[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+}
+
+model CompanyAlias {
+  id        String   @id @default(cuid())
+  alias     String
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, alias])
+}
+
+model LevelTier {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  description String?
+  levels      Level[]
+  createdAt   DateTime @default(now())
+}
+
+model Level {
+  id                  String              @id @default(cuid())
+  companyId           String
+  levelTierId         String
+  code                String
+  title               String?
+  company             Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  levelTier           LevelTier           @relation(fields: [levelTierId], references: [id])
+  compensationEntries CompensationEntry[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([companyId, code])
+}
+
+model Location {
+  id                  String              @id @default(cuid())
+  city                String
+  region              String?
+  country             String
+  compensationEntries CompensationEntry[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([city, region, country])
+}
+
+model CompensationEntry {
+  id               String   @id @default(cuid())
+  companyId        String
+  levelId          String
+  locationId       String
+  base             Decimal  @db.Decimal(12, 2)
+  bonus            Decimal  @default(0) @db.Decimal(12, 2)
+  stock            Decimal  @default(0) @db.Decimal(12, 2)
+  // totalComp is database-computed from base + bonus + stock to keep it derivable and non-editable by clients.
+  totalComp        Decimal  @default(dbgenerated("(base + bonus + stock)")) @db.Decimal(12, 2)
+  currency         String
+  compensationDate DateTime
+  source           String?
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  level            Level    @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  location         Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Prevent duplicate submissions of the same snapshot for a company-level-location-date-currency with identical comp components.
+  @@unique([companyId, levelId, locationId, compensationDate, currency, base, bonus, stock])
+  @@index([companyId, levelId, locationId])
+}
